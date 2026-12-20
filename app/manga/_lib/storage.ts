@@ -1,5 +1,5 @@
 // Reads the reader's files from the private Spaces bucket the site already
-// uses (SPACES_* env), under the MANGA_PREFIX folder (default "manga/").
+// reads with (SPACES_* env, a key limited to the savankong-manga bucket), under the MANGA_PREFIX folder (default "manga/").
 import { GetObjectCommand, HeadObjectCommand, S3Client, S3ServiceException } from '@aws-sdk/client-s3'
 
 let _client: S3Client | null = null

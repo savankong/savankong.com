@@ -4,8 +4,8 @@
 robots.txt and the chapter PDFs) from the private Spaces bucket, behind
 server-side Basic auth. Nothing is in git except this handler.
 
-- Files: `kong-home` bucket, `manga/` folder (env `MANGA_PREFIX` to change).
-  Uses the site's existing `SPACES_*` settings.
+- Files: `savankong-manga` bucket (private), `manga/` folder (env `MANGA_PREFIX` to change).
+  Read with the `SPACES_*` settings on the App Platform service (key limited to this bucket).
 - Credentials: the `MANGA_PASSWD` secret on the App Platform **web** component,
   one line `username:pbkdf2-sha256$...`. Without it every request gets 503.
 - Every response is `Cache-Control: private, no-store` (so Cloudflare never

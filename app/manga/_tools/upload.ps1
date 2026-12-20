@@ -8,7 +8,7 @@
 # already uploaded are skipped, so a stopped upload picks up where it left off.
 param(
   [string]$Source = "S:\Manga-web",
-  [string]$Bucket = "kong-home",
+  [string]$Bucket = "savankong-manga",
   [string]$Region = "nyc3",
   [string]$Prefix = "manga",
   [switch]$Yes
