@@ -1,6 +1,6 @@
 // Reads the reader's files from the private Spaces bucket the site already
 // reads with (SPACES_* env, a key limited to the savankong-manga bucket), under the MANGA_PREFIX folder (default "manga/").
-import { GetObjectCommand, HeadObjectCommand, S3Client, S3ServiceException } from '@aws-sdk/client-s3'
+import { GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, S3Client, S3ServiceException } from '@aws-sdk/client-s3'
 
 let _client: S3Client | null = null
 
@@ -65,4 +65,21 @@ export async function fetchObject(key: string, range: string | null, headOnly: b
     }
     throw err
   }
+}
+
+/** PDF file names directly inside a folder (e.g. "Ragnarok/"), with sizes. */
+export async function listPdfs(folder: string): Promise<{ name: string; size: number }[]> {
+  const Bucket = process.env.SPACES_BUCKET as string
+  const Prefix = keyFor(folder)
+  const out: { name: string; size: number }[] = []
+  let ContinuationToken: string | undefined
+  do {
+    const r = await client().send(new ListObjectsV2Command({ Bucket, Prefix, Delimiter: '/', ContinuationToken }))
+    for (const o of r.Contents ?? []) {
+      const name = (o.Key ?? '').slice(Prefix.length)
+      if (name.toLowerCase().endsWith('.pdf')) out.push({ name, size: o.Size ?? 0 })
+    }
+    ContinuationToken = r.IsTruncated ? r.NextContinuationToken : undefined
+  } while (ContinuationToken)
+  return out
 }

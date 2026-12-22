@@ -2,7 +2,8 @@
 // the private Spaces bucket, and only after Basic auth passes on the server.
 import { NextResponse, type NextRequest } from 'next/server'
 import { checkAuth } from '../_lib/auth'
-import { fetchObject, keyFor, storageReady } from '../_lib/storage'
+import { fetchObject, keyFor, listPdfs, storageReady } from '../_lib/storage'
+import { folderPage } from '../_lib/folderPage'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -70,7 +71,29 @@ async function handle(req: NextRequest, segments: string[] | undefined, headOnly
 
   try {
     const obj = await fetchObject(keyFor(path), req.headers.get('range'), headOnly)
-    if (!obj) return plain(404, 'Not found.')
+    if (!obj) {
+      // A sub-folder (e.g. /manga/Ragnarok/) without its own index.html gets
+      // a generated chapter list and reader for the PDFs inside it.
+      if (path.endsWith('/index.html') && path !== 'index.html') {
+        const folder = path.slice(0, -'index.html'.length)
+        const files = await listPdfs(folder)
+        if (files.length) {
+          const h = baseHeaders()
+          h.set('Content-Type', 'text/html; charset=utf-8')
+          return new NextResponse(headOnly ? null : folderPage(folder, files), { status: 200, headers: h })
+        }
+      }
+      if (parts.length && !pathname.endsWith('/') && !parts[parts.length - 1].includes('.')) {
+        // /manga/Ragnarok -> /manga/Ragnarok/ so relative chapter links resolve.
+        const files = await listPdfs(path + '/')
+        if (files.length) {
+          const h = baseHeaders()
+          h.set('Location', `${pathname}/`)
+          return new NextResponse(null, { status: 308, headers: h })
+        }
+      }
+      return plain(404, 'Not found.')
+    }
     const h = baseHeaders()
     const ext = path.split('.').pop()?.toLowerCase() ?? ''
     h.set('Content-Type', TYPES[ext] ?? 'application/octet-stream')

@@ -26,3 +26,10 @@ Fastest: delete `MANGA_PASSWD` in DigitalOcean (every request then gets 503).
 For good: remove `app/manga/` and the `skipTrailingSlashRedirect` line in
 `next.config.ts`, then delete the `manga/` folder in the bucket from the
 DigitalOcean Spaces console.
+
+## Ragnarok and other sub-folders
+Put PDFs in a sub-folder of the bucket's `manga/` folder, e.g. `manga/Ragnarok/`
+(locally `S:\Manga\Ragnarok\`). `/manga/Ragnarok/` then shows a generated
+chapter list (sorted by the first number in each file name) and a phone-friendly
+reader using the same pdf.js files, behind the same password. Progress is kept
+in the browser. A sub-folder with its own index.html uses that instead.

@@ -27,16 +27,21 @@ Copy-Item (Join-Path $Source "index.html") $Out -Force
 Copy-Item (Join-Path $Source "robots.txt") $Out -Force
 Copy-Item (Join-Path $Source "reader-assets") $Out -Recurse -Force
 
-$pdfs = Get-ChildItem $Source -Filter "*.pdf" | Sort-Object Name
+# Chapter PDFs in the folder and in sub-folders such as Ragnarok\ (served
+# at /manga/Ragnarok/). Each copy keeps its relative path.
+$srcRoot = (Resolve-Path $Source).Path.TrimEnd('\')
+$pdfs = Get-ChildItem $Source -Filter "*.pdf" -Recurse | Where-Object { $_.FullName -notlike "$([IO.Path]::GetFullPath($Out))*" } | Sort-Object FullName
 $before = 0; $after = 0; $kept = @(); $i = 0
 foreach ($f in $pdfs) {
   $i++
-  $dest = Join-Path $Out $f.Name
+  $rel = $f.FullName.Substring($srcRoot.Length + 1)
+  $dest = Join-Path $Out $rel
+  New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
   $before += $f.Length
   if ((Test-Path $dest) -and (Get-Item $dest).LastWriteTime -ge $f.LastWriteTime) {
     $after += (Get-Item $dest).Length; continue   # already done (lets you re-run after a stop)
   }
-  Write-Host ("[{0}/{1}] {2}" -f $i, $pdfs.Count, $f.Name)
+  Write-Host ("[{0}/{1}] {2}" -f $i, $pdfs.Count, $rel)
   $tmp = "$dest.tmp"
   & $gs -q -dNOPAUSE -dBATCH -dSAFER -sDEVICE=pdfwrite -dCompatibilityLevel=1.6 `
     -dPassThroughJPEGImages=false -dDownsampleColorImages=true -dDownsampleGrayImages=true `
@@ -57,14 +62,14 @@ foreach ($f in $pdfs) {
   } else {
     if (Test-Path $tmp) { Remove-Item $tmp -Force }
     Copy-Item $f.FullName $dest -Force
-    $kept += $f.Name
+    $kept += $rel
   }
   (Get-Item $dest).LastWriteTime = Get-Date
   $after += (Get-Item $dest).Length
 }
 
 "{0} PDFs: {1:N0} MB -> {2:N0} MB" -f $pdfs.Count, ($before / 1MB), ($after / 1MB)
-$big = Get-ChildItem $Out -Filter "*.pdf" | Sort-Object Length -Descending | Select-Object -First 1
+$big = Get-ChildItem $Out -Filter "*.pdf" -Recurse | Sort-Object Length -Descending | Select-Object -First 1
 "Biggest file now: {0} ({1:N1} MB)" -f $big.Name, ($big.Length / 1MB)
 if ($kept.Count) { "Kept the original for: " + ($kept -join ", ") }
 "Check a few chapters by copying 'Start Reader.bat' and 'serve.ps1' into $Out and running it; the upload skips those two files."
