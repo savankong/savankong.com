@@ -47,4 +47,4 @@ const iterations = 310000
 const salt = randomBytes(16)
 const hash = pbkdf2Sync(password, salt, iterations, 32, 'sha256')
 console.log('Paste this as the MANGA_PASSWD secret:\n')
-console.log(`${user}:pbkdf2-sha256$${iterations}$${salt.toString('base64')}$${hash.toString('base64')}\n`)
+console.log(`${user}:pbkdf2-sha256:${iterations}:${salt.toString('base64')}:${hash.toString('base64')}\n`)

@@ -1,5 +1,5 @@
 // Basic auth for /manga/. The credentials live in the MANGA_PASSWD secret as
-// "username:pbkdf2-sha256$<iterations>$<salt b64>$<hash b64>", made by
+// "username:pbkdf2-sha256:<iterations>:<salt b64>:<hash b64>", made by
 // app/manga/_tools/passwd.mjs. No password is stored anywhere, only the hash.
 import { createHash, pbkdf2Sync, timingSafeEqual } from 'node:crypto'
 
@@ -10,9 +10,13 @@ function parse(): Entry | null {
   if (!raw) return null
   const i = raw.indexOf(':')
   if (i < 1) return null
-  const [scheme, iter, salt, hash] = raw.slice(i + 1).split('$')
+  // "$" separators (original format) or ":" (current, safe to paste in PowerShell).
+  const [scheme, iter, salt, hash] = raw.slice(i + 1).split(/[$:]/)
   const iterations = Number(iter)
-  if (scheme !== 'pbkdf2-sha256' || !Number.isInteger(iterations) || iterations < 100_000 || !salt || !hash) return null
+  if (scheme !== 'pbkdf2-sha256' || !Number.isInteger(iterations) || iterations < 100_000 || !salt || !hash) {
+    console.error('manga: MANGA_PASSWD is set but not in the expected format; /manga/ stays closed (503)')
+    return null
+  }
   return { user: raw.slice(0, i), iterations, salt: Buffer.from(salt, 'base64'), hash: Buffer.from(hash, 'base64') }
 }
 

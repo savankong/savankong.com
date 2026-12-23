@@ -7,7 +7,7 @@ server-side Basic auth. Nothing is in git except this handler.
 - Files: `savankong-manga` bucket (private), `manga/` folder (env `MANGA_PREFIX` to change).
   Read with the `SPACES_*` settings on the App Platform service (key limited to this bucket).
 - Credentials: the `MANGA_PASSWD` secret on the App Platform **web** component,
-  one line `username:pbkdf2-sha256$...`. Without it every request gets 503.
+  one line `username:pbkdf2-sha256:...` (older `$`-separated values still work). Without it every request gets 503.
 - Every response is `Cache-Control: private, no-store` (so Cloudflare never
   caches a file) and `X-Robots-Tag: noindex`.
 - 10 wrong passwords from one IP in 15 minutes locks that IP out for 15 minutes.
