@@ -8,6 +8,8 @@ export type Series = {
   title: string
   /** Bucket folders under manga/ to look in, first match wins. */
   roots: string[]
+  /** Where its cover links, when that isn't the series' own folder. */
+  href?: string
 }
 type Universe = { title: string; series: Series[] }
 
@@ -18,7 +20,13 @@ export const UNIVERSES: Record<string, Universe> = {
     title: 'Solo Leveling',
     series: [
       { slug: 'original', title: 'Solo Leveling', roots: ['solo-leveling/original/', 'solo-leveling/', ''] },
-      { slug: 'ragnarok', title: 'Solo Leveling: Ragnarok', roots: ['solo-leveling/ragnarok/', 'solo-leveling/Ragnarok/', 'ragnarok/', 'Ragnarok/'] },
+      {
+        slug: 'ragnarok',
+        title: 'Solo Leveling: Ragnarok',
+        roots: ['solo-leveling/ragnarok/', 'solo-leveling/Ragnarok/', 'ragnarok/', 'Ragnarok/'],
+        // The Solo Leveling reader page has a Ragnarok tab.
+        href: '/manga/solo-leveling/original/#/ragnarok',
+      },
     ],
   },
 }
@@ -153,9 +161,13 @@ async function card(series: Series, href: string): Promise<Card | null> {
 }
 
 async function universeCards(slug: string): Promise<Card[]> {
-  const cards = await Promise.all(UNIVERSES[slug].series.map((s) => card(s, `/manga/${slug}/${s.slug}/`)))
+  const cards = await Promise.all(UNIVERSES[slug].series.map((s) => card(s, s.href ?? `/manga/${slug}/${s.slug}/`)))
   return cards.filter((c) => c !== null)
 }
+
+// The Solo Leveling reader used to be at /manga/ itself, so send saved links
+// such as /manga/#/c/50 on to where it is now.
+const OLD_LINKS = `<script>if (location.hash.startsWith('#/')) location.replace('/manga/solo-leveling/original/' + location.hash)</script>`
 
 /** /manga/: one cover per title. A newly uploaded folder appears by itself. */
 export async function libraryPage(): Promise<string> {
@@ -167,7 +179,8 @@ export async function libraryPage(): Promise<string> {
     }),
     ...top.folders.filter((f) => !NOT_TITLES.has(f.toLowerCase())).map((f) => card(single(f), url(`${f}/`))),
   ])
-  return coverPage('Manga', titles.filter((c) => c !== null).sort((a, b) => byName(a.title, b.title)))
+  const page = coverPage('Manga', titles.filter((c) => c !== null).sort((a, b) => byName(a.title, b.title)))
+  return page.replace('<title>', () => `${OLD_LINKS}\n<title>`)
 }
 
 /** /manga/<universe>/: one cover per series in it. */
