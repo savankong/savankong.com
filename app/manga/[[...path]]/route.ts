@@ -1,7 +1,8 @@
-// Private manga reader at /manga/. Every file (page, assets, PDFs) comes from
+// Private manga library at /manga/, with one folder per series. Every file (page, assets, PDFs) comes from
 // the private Spaces bucket, and only after Basic auth passes on the server.
 import { NextResponse, type NextRequest } from 'next/server'
 import { checkAuth } from '../_lib/auth'
+import { chapterPage, libraryPage, TOP_LEVEL_SERIES } from '../_lib/library'
 import { fetchObject, keyFor, storageReady } from '../_lib/storage'
 
 export const runtime = 'nodejs'
@@ -44,6 +45,12 @@ function plain(status: number, text: string, extra?: Record<string, string>): Ne
   return new NextResponse(text, { status, headers: h })
 }
 
+function html(body: string, headOnly: boolean): NextResponse {
+  const h = baseHeaders()
+  h.set('Content-Type', TYPES.html)
+  return new NextResponse(headOnly ? null : body, { status: 200, headers: h })
+}
+
 async function handle(req: NextRequest, segments: string[] | undefined, headOnly: boolean) {
   const client = req.headers.get('cf-connecting-ip') || req.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown'
   const auth = checkAuth(req.headers.get('authorization'), client)
@@ -51,11 +58,11 @@ async function handle(req: NextRequest, segments: string[] | undefined, headOnly
   if (auth === 'locked') return plain(429, 'Too many attempts. Try again later.', { 'Retry-After': '900' })
   if (auth !== 'ok') return plain(401, 'Authentication required.', { 'WWW-Authenticate': 'Basic realm="manga", charset="UTF-8"' })
 
-  // /manga must end in a slash so the page's relative links resolve under it.
+  // Folders must end in a slash so the page's relative links resolve under them.
   const pathname = req.nextUrl.pathname
-  if (pathname === '/manga') {
+  if (pathname === '/manga' || /^\/manga\/[^/.]+$/.test(pathname)) {
     const h = baseHeaders()
-    h.set('Location', '/manga/')
+    h.set('Location', `${pathname}/`)
     return new NextResponse(null, { status: 308, headers: h })
   }
 
@@ -64,12 +71,24 @@ async function handle(req: NextRequest, segments: string[] | undefined, headOnly
     return plain(400, 'Bad path.')
   }
   let path = parts.join('/')
-  if (path === '' || pathname.endsWith('/')) path = path ? `${path}/index.html` : 'index.html'
+  const isLibrary = path === ''
+  if (!isLibrary && pathname.endsWith('/')) path = `${path}/index.html`
   if (BLOCKED.test(path)) return plain(404, 'Not found.')
   if (!storageReady()) return plain(503, 'Storage not configured.')
 
   try {
-    const obj = await fetchObject(keyFor(path), req.headers.get('range'), headOnly)
+    if (isLibrary) return html(await libraryPage(), headOnly)
+
+    const range = req.headers.get('range')
+    let obj = await fetchObject(keyFor(path), range, headOnly)
+    if (!obj && parts[0] === TOP_LEVEL_SERIES) {
+      // Not moved into its folder in the bucket yet: read it from the top.
+      obj = await fetchObject(keyFor(path.slice(TOP_LEVEL_SERIES.length + 1)), range, headOnly)
+    }
+    if (!obj && parts.length === 1 && path === `${parts[0]}/index.html`) {
+      const list = await chapterPage(parts[0])
+      if (list) return html(list, headOnly)
+    }
     if (!obj) return plain(404, 'Not found.')
     const h = baseHeaders()
     const ext = path.split('.').pop()?.toLowerCase() ?? ''

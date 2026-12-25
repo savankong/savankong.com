@@ -1,9 +1,14 @@
 # /manga/ — private reader
 
-`savankong.com/manga/` serves a static pdf.js reader (index.html, reader-assets/,
-robots.txt and the chapter PDFs) from the private Spaces bucket, behind
+`savankong.com/manga/` lists every series folder in the private Spaces bucket.
+Each one opens at `/manga/<folder>/`: its own reader page if the folder has an
+`index.html`, otherwise a plain list of its PDFs. All of it is behind
 server-side Basic auth. Nothing is in git except this handler.
 
+- A new folder with PDFs in it appears in the list by itself.
+- Solo Leveling is at `/manga/solo-leveling/`. Files are looked up in the
+  bucket's `manga/solo-leveling/` folder first, then at the top of `manga/`,
+  where they were first uploaded.
 - Files: `kong-home` bucket, `manga/` folder (env `MANGA_PREFIX` to change).
   Uses the site's existing `SPACES_*` settings.
 - Credentials: the `MANGA_PASSWD` secret on the App Platform **web** component,

@@ -1,6 +1,6 @@
 // Reads the reader's files from the private Spaces bucket the site already
 // uses (SPACES_* env), under the MANGA_PREFIX folder (default "manga/").
-import { GetObjectCommand, HeadObjectCommand, S3Client, S3ServiceException } from '@aws-sdk/client-s3'
+import { GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, S3Client, S3ServiceException } from '@aws-sdk/client-s3'
 
 let _client: S3Client | null = null
 
@@ -65,4 +65,21 @@ export async function fetchObject(key: string, range: string | null, headOnly: b
     }
     throw err
   }
+}
+
+export type Listing = { folders: string[]; files: string[] }
+
+/** Names directly inside one folder of the bucket (prefix ends in "/"). */
+export async function listFolder(prefix: string): Promise<Listing> {
+  const out: Listing = { folders: [], files: [] }
+  let token: string | undefined
+  do {
+    const r = await client().send(
+      new ListObjectsV2Command({ Bucket: process.env.SPACES_BUCKET, Prefix: prefix, Delimiter: '/', ContinuationToken: token }),
+    )
+    for (const p of r.CommonPrefixes ?? []) if (p.Prefix) out.folders.push(p.Prefix.slice(prefix.length, -1))
+    for (const o of r.Contents ?? []) if (o.Key && o.Key !== prefix) out.files.push(o.Key.slice(prefix.length))
+    token = r.IsTruncated ? r.NextContinuationToken : undefined
+  } while (token)
+  return out
 }
