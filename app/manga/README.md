@@ -1,14 +1,20 @@
 # /manga/ — private reader
 
-`savankong.com/manga/` lists every series folder in the private Spaces bucket.
-Each one opens at `/manga/<folder>/`: its own reader page if the folder has an
-`index.html`, otherwise a plain list of its PDFs. All of it is behind
-server-side Basic auth. Nothing is in git except this handler.
+`savankong.com/manga/` shows one cover per title, read from the private Spaces
+bucket. All of it is behind server-side Basic auth. Nothing is in git except
+this handler.
 
-- A new folder with PDFs in it appears in the list by itself.
-- Solo Leveling is at `/manga/solo-leveling/`. Files are looked up in the
-  bucket's `manga/solo-leveling/` folder first, then at the top of `manga/`,
-  where they were first uploaded.
+- Solo Leveling is one title with two series inside it, set in `UNIVERSES` in
+  `_lib/library.ts`: `/manga/solo-leveling/original/` and
+  `/manga/solo-leveling/ragnarok/`.
+- Any other folder with PDFs in it gets its own cover at `/manga/<folder>/`.
+- A series opens its own reader page if it has an `index.html`, otherwise a
+  plain list of its PDFs.
+- Cover: `cover.jpg`, `.png` or `.webp` next to the PDFs. Without one, the
+  browser draws the top of the first chapter's first page.
+- In the bucket, Solo Leveling belongs in `manga/solo-leveling/` and Ragnarok
+  in `manga/solo-leveling/Ragnarok/`. Until they move there, they are also found
+  where they were first uploaded, `manga/` and `manga/Ragnarok/`.
 - Files: `kong-home` bucket, `manga/` folder (env `MANGA_PREFIX` to change).
   Uses the site's existing `SPACES_*` settings.
 - Credentials: the `MANGA_PASSWD` secret on the App Platform **web** component,

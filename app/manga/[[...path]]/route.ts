@@ -1,12 +1,17 @@
 // Private manga library at /manga/, with one folder per series. Every file (page, assets, PDFs) comes from
 // the private Spaces bucket, and only after Basic auth passes on the server.
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { NextResponse, type NextRequest } from 'next/server'
 import { checkAuth } from '../_lib/auth'
-import { chapterPage, libraryPage, TOP_LEVEL_SERIES } from '../_lib/library'
+import { chapterPage, libraryPage, resolve, UNIVERSES, universePage } from '../_lib/library'
 import { fetchObject, keyFor, storageReady } from '../_lib/storage'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+
+// pdf.js, used by the cover pages to draw a cover from a PDF's first page.
+const COVER_ASSETS = new Set(['pdf.min.mjs', 'pdf.worker.min.mjs'])
 
 const TYPES: Record<string, string> = {
   html: 'text/html; charset=utf-8',
@@ -21,6 +26,8 @@ const TYPES: Record<string, string> = {
   jpg: 'image/jpeg',
   svg: 'image/svg+xml',
   ico: 'image/x-icon',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
   bcmap: 'application/octet-stream',
   wasm: 'application/wasm',
 }
@@ -60,7 +67,7 @@ async function handle(req: NextRequest, segments: string[] | undefined, headOnly
 
   // Folders must end in a slash so the page's relative links resolve under them.
   const pathname = req.nextUrl.pathname
-  if (pathname === '/manga' || /^\/manga\/[^/.]+$/.test(pathname)) {
+  if (!pathname.endsWith('/') && !/\.[a-z0-9]+$/i.test(pathname)) {
     const h = baseHeaders()
     h.set('Location', `${pathname}/`)
     return new NextResponse(null, { status: 308, headers: h })
@@ -70,28 +77,40 @@ async function handle(req: NextRequest, segments: string[] | undefined, headOnly
   if (parts.some((p) => p === '' || p === '.' || p === '..' || p.includes('/') || p.includes('\\'))) {
     return plain(400, 'Bad path.')
   }
-  let path = parts.join('/')
-  const isLibrary = path === ''
-  if (!isLibrary && pathname.endsWith('/')) path = `${path}/index.html`
+  const path = parts.join('/')
   if (BLOCKED.test(path)) return plain(404, 'Not found.')
   if (!storageReady()) return plain(503, 'Storage not configured.')
 
   try {
-    if (isLibrary) return html(await libraryPage(), headOnly)
-
-    const range = req.headers.get('range')
-    let obj = await fetchObject(keyFor(path), range, headOnly)
-    if (!obj && parts[0] === TOP_LEVEL_SERIES) {
-      // Not moved into its folder in the bucket yet: read it from the top.
-      obj = await fetchObject(keyFor(path.slice(TOP_LEVEL_SERIES.length + 1)), range, headOnly)
+    if (parts[0] === 'cover-assets') {
+      if (parts.length !== 2 || !COVER_ASSETS.has(parts[1])) return plain(404, 'Not found.')
+      const file = await readFile(join(process.cwd(), 'node_modules/pdfjs-dist/legacy/build', parts[1]))
+      const h = baseHeaders()
+      h.set('Content-Type', TYPES.mjs)
+      h.set('Cache-Control', 'private, max-age=86400')
+      return new NextResponse(headOnly ? null : new Uint8Array(file), { status: 200, headers: h })
     }
-    if (!obj && parts.length === 1 && path === `${parts[0]}/index.html`) {
-      const list = await chapterPage(parts[0])
+    if (parts.length === 0) return html(await libraryPage(), headOnly)
+    if (parts.length === 1 && Object.hasOwn(UNIVERSES, parts[0])) return html(await universePage(parts[0]), headOnly)
+
+    const { series, universe, rest } = resolve(parts)
+    const isFolder = pathname.endsWith('/')
+    const file = isFolder ? (rest ? `${rest}/index.html` : 'index.html') : rest
+    // A file at the very top of the bucket folder has no series.
+    const keys = parts.length === 1 && !isFolder ? [path] : series.roots.map((root) => root + file)
+    const range = req.headers.get('range')
+    let obj = null
+    for (const key of keys) {
+      obj = await fetchObject(keyFor(key), range, headOnly)
+      if (obj) break
+    }
+    if (!obj && isFolder && !rest) {
+      const list = await chapterPage(series, universe)
       if (list) return html(list, headOnly)
     }
     if (!obj) return plain(404, 'Not found.')
     const h = baseHeaders()
-    const ext = path.split('.').pop()?.toLowerCase() ?? ''
+    const ext = (file || path).split('.').pop()?.toLowerCase() ?? ''
     h.set('Content-Type', TYPES[ext] ?? 'application/octet-stream')
     h.set('Accept-Ranges', 'bytes')
     if (obj.length !== undefined) h.set('Content-Length', String(obj.length))
